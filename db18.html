@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>IoT Smart Parking System</title>
+    <!-- Firebase Core Libraries -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <!-- Chart.js for Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI}
+        body{background:#0f172a;color:white}
+        .container{display:none;height:100vh}
+        .sidebar{width:230px;background:#020617;padding:25px}
+        .sidebar h2{color:#38bdf8;margin-bottom:40px}
+        .sidebar a{display:block;margin:15px 0;cursor:pointer; color: #94a3b8; text-decoration: none;}
+        .sidebar a:hover{color: #38bdf8;}
+        .main{flex:1;padding:25px;overflow:auto}
+        .cards{display:flex;gap:20px;margin-bottom:25px}
+        .card{flex:1;background:linear-gradient(135deg,#06b6d4,#3b82f6);padding:25px;border-radius:12px;text-align:center}
+        .map{background:#1e293b;padding:25px;border-radius:12px;margin-bottom:25px;position:relative}
+        .mall{height:120px;background:#374151;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:20px}
+        .road{height:50px;background:#111827;margin-bottom:20px;display:flex;align-items:center;justify-content:center}
+        .parking{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+        .slot{height:100px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:0.3s;font-size:18px; font-weight: bold;}
+        
+        /* State Colors */
+        .empty {background:#22c55e; color: white;}
+        .booked {background:#eab308; color: black;} /* Yellow for Booking */
+        .occupied {background:#ef4444; color: white;} /* Red for Sensor Detection */
+        
+        table{width:100%;border-collapse:collapse;margin-top:15px}
+        th,td{padding:10px;border-bottom:1px solid #334155; text-align: left;}
+        input,select{padding:10px;margin:10px 0;width:100%; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: white;}
+        button{padding:12px 20px;background:#3b82f6;border:none;color:white;border-radius:6px;cursor:pointer; font-weight: bold;}
+        button:hover{background:#2563eb;}
+        .page{display:none}
+        .active{display:block}
+        #loginPage{display:flex;justify-content:center;align-items:center;height:100vh}
+        .loginBox{background:#1e293b;padding:40px;border-radius:10px;width:350px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);}
+    </style>
+</head>
+
+<body>
+
+<!-- LOGIN PAGE -->
+<div id="loginPage">
+    <div class="loginBox">
+        <h2 style="margin-bottom: 20px;">Parking Login</h2>
+        <input id="loginUser" placeholder="Username (admin)">
+        <input id="loginPass" type="password" placeholder="Password (1234)">
+        <button style="width: 100%;" onclick="login()">Login</button> 
+    </div>
+</div>
+
+<!-- MAIN SYSTEM CONTAINER -->
+<div class="container">
+    <div class="sidebar">
+        <h2>Smart Parking</h2>
+        <a onclick="showPage('dashboard')">Dashboard</a> 
+        <a onclick="showPage('booking')">Booking</a> 
+        <a onclick="showPage('slots')">Slots</a> 
+        <a onclick="showPage('analytics')">Analytics</a> 
+        <a onclick="showPage('logs')">Logs</a> 
+        <a onclick="logout()" style="color: #fb7185; margin-top: 50px;">Logout</a>
+    </div>
+
+    <div class="main">
+        <!-- DASHBOARD PAGE -->
+        <div id="dashboard" class="page active">
+            <h3>Welcome, <span id="dashboardUser">User</span></h3>
+            <div class="cards">
+                <div class="card"><h3>Total Slots</h3><h1>6</h1></div>
+                <div class="card"><h3>Available</h3><h1 id="available">6</h1></div>
+                <div class="card"><h3>Occupied/Booked</h3><h1 id="occupiedCount">0</h1></div>
+            </div>
+
+            <div class="map">
+                <div class="mall">🏬 Shopping Mall Building</div>
+                <div class="road">Entry / Exit Road</div>
+                <div class="parking">
+                    <div class="slot empty" id="s1">Slot 1</div>
+                    <div class="slot empty" id="s2">Slot 2</div>
+                    <div class="slot empty" id="s3">Slot 3</div>
+                    <div class="slot empty" id="s4">Slot 4</div>
+                    <div class="slot empty" id="s5">Slot 5</div>
+                    <div class="slot empty" id="s6">Slot 6</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOOKING PAGE -->
+        <div id="booking" class="page">
+            <div class="loginBox" style="width: 100%; max-width: 500px; margin: auto;">
+                <h2>Book Parking Slot</h2>
+                <label>Select Slot</label>
+                <select id="slotSelect">
+                    <option value="1">Slot 1</option><option value="2">Slot 2</option>
+                    <option value="3">Slot 3</option><option value="4">Slot 4</option>
+                    <option value="5">Slot 5</option><option value="6">Slot 6</option>
+                </select>
+                <label>Start Time</label> <input type="time" id="startTime">
+                <label>End Time</label> <input type="time" id="endTime">
+                <button style="width: 100%; margin-top: 20px;" onclick="bookSlot()">Confirm Booking</button>
+            </div>
+        </div>
+
+        <!-- OTHER PAGES (Slots, Analytics, Logs) -->
+        <div id="slots" class="page">
+            <h2>Live Status Table</h2>
+            <table>
+                <thead><tr><th>Slot</th><th>Status</th><th>Vehicle</th></tr></thead>
+                <tbody id="slotTable"></tbody>
+            </table>
+        </div>
+
+        <div id="analytics" class="page">
+            <h2>Parking Analytics</h2>
+            <p style="margin-bottom: 20px;">Total Vehicles Detected Today: <span id="vehiclesToday">0</span></p>
+            <div style="background: #1e293b; padding: 20px; border-radius: 12px;">
+                <canvas id="occupancyChart" style="max-height: 350px;"></canvas>
+            </div>
+        </div>
+
+        <div id="logs" class="page">
+            <h2>System Logs</h2>
+            <table>
+                <thead><tr><th>Time</th><th>Slot</th><th>Action</th></tr></thead>
+                <tbody id="logTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- 1. FIREBASE CONFIGURATION (Verified from your previous snippets) ---
+var firebaseConfig = {
+    apiKey: "AIzaSyBlluJbCORcW_3aZa96tJpMvMLwKcdPPxk",
+    authDomain: "smart-parking-system-usi-3e335.firebaseapp.com",
+    databaseURL: "https://smart-parking-system-usi-3e335-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "smart-parking-system-usi-3e335",
+    storageBucket: "smart-parking-system-usi-3e335.appspot.com",
+    messagingSenderId: "123456",
+    appId: "123456"
+};
+
+firebase.initializeApp(firebaseConfig);
+var database = firebase.database();
+
+// --- 2. GLOBAL STATE ---
+let totalVehicles = 0;
+let logs = [];
+let chart;
+
+// --- 3. LOGIN & NAVIGATION ---
+function login() {
+    let u = loginUser.value; let p = loginPass.value;
+    if(u==="admin" && p==="1234") {
+        dashboardUser.innerText = u;
+        startSystem();
+    } else { alert("Try admin / 1234"); }
+}
+function logout() { location.reload(); }
+function showPage(p) {
+    document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));
+    document.getElementById(p).classList.add("active");
+}
+
+// --- 4. CORE IOT LOGIC ---
+function startSystem() {
+    document.getElementById("loginPage").style.display = "none";
+    document.querySelector(".container").style.display = "flex";
+    initChart();
+    listenToFirebase();
+}
+
+function listenToFirebase() {
+    for (let i = 1; i <= 6; i++) {
+        database.ref("parking/slot" + i).on("value", function(snapshot) {
+            let status = snapshot.val();
+            updateSlotUI(i, status);
+        });
+    }
+}
+
+// FIXED: Handles Booked, Occupied, and Empty states
+function updateSlotUI(n, status) {
+    let el = document.getElementById("s" + n);
+    if (!el) return;
+
+    let prevClass = el.className;
+    el.classList.remove("occupied", "empty", "booked");
+
+    if (status === "Occupied") {
+        if (!prevClass.includes("occupied")) {
+            addLog(n, "Vehicle Parked (Sensor)");
+            totalVehicles++;
+        }
+        el.className = "slot occupied";
+        el.innerHTML = "🚗<br>Slot " + n + "<br>OCCUPIED";
+    } 
+    else if (status === "Booked") {
+        el.className = "slot booked";
+        el.innerHTML = "📅<br>Slot " + n + "<br>BOOKED";
+    } 
+    else {
+        if (prevClass.includes("occupied")) addLog(n, "Vehicle Exited");
+        el.className = "slot empty";
+        el.innerHTML = "Slot " + n + "<br>EMPTY";
+    }
+
+    updateStats();
+    updateSlotsTable();
+    updateAnalytics();
+}
+
+// FIXED: Writes the Booking status to Firebase Cloud
+function bookSlot() {
+    let slot = document.getElementById("slotSelect").value;
+    let sTime = document.getElementById("startTime").value;
+    let eTime = document.getElementById("endTime").value;
+
+    if(!sTime || !eTime) {
+        alert("Please select booking times!");
+        return;
+    }
+
+    // Critical Fix: Update the Cloud Database
+    database.ref("parking/slot" + slot).set("Booked").then(() => {
+        alert("Success: Slot " + slot + " is now RESERVED!");
+        showPage('dashboard'); // Auto-switch to dashboard to see the change
+        addLog(slot, "Reserved via Web");
+    }).catch(error => {
+        alert("Database Error: " + error.message);
+    });
+}
+
+function updateStats() {
+    let emptyCount = document.querySelectorAll(".empty").length;
+    document.getElementById("available").innerText = emptyCount;
+    document.getElementById("occupiedCount").innerText = 6 - emptyCount;
+}
+
+function updateSlotsTable() {
+    let html = "";
+    for (let i = 1; i <= 6; i++) {
+        let el = document.getElementById("s" + i);
+        let status = el.classList.contains("occupied") ? "Occupied" : (el.classList.contains("booked") ? "Booked" : "Empty");
+        html += `<tr><td>Slot ${i}</td><td>${status}</td><td>${status === "Occupied" ? "🚗" : "-"}</td></tr>`;
+    }
+    document.getElementById("slotTable").innerHTML = html;
+}
+
+function addLog(slot, action) {
+    logs.unshift({time: new Date().toLocaleTimeString(), slot, action});
+    let html = "";
+    logs.slice(0, 8).forEach(l => {
+        html += `<tr><td>${l.time}</td><td>Slot ${l.slot}</td><td>${l.action}</td></tr>`;
+    });
+    document.getElementById("logTable").innerHTML = html;
+}
+
+function updateAnalytics() {
+    document.getElementById("vehiclesToday").innerText = totalVehicles;
+    if(chart) {
+        let empty = document.querySelectorAll(".empty").length;
+        chart.data.datasets[0].data = [empty, 6 - empty];
+        chart.update();
+    }
+}
+
+function initChart() {
+    const ctx = document.getElementById('occupancyChart');
+    chart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Available', 'Busy'],
+            datasets: [{
+                data: [6, 0],
+                backgroundColor: ['#22c55e', '#ef4444'],
+                borderWidth: 0
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: 'white' } } } }
+    });
+}
+</script>
+
+</body>
+</html>
